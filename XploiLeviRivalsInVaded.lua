@@ -1264,7 +1264,7 @@ local DEF = {
     DmgNumbers = true, DmgColor = "#FFFFFF", KillFxOn = true, KillFx = "Pixel Break",
     -- aura looks, third person, overlays, ambience
     AuraLookOn = false, AuraLook = "Celestial", AuraScale = 1, AuraSpeed = 1, AuraRate = 20,
-    TpOn = true, TpNoLobby = true, TpX = 3, TpY = 2, TpZ = 6, TpRay = true,
+    TpOn = true, TpKey = "X", TpNoLobby = true, TpX = 3, TpY = 2, TpZ = 6, TpRay = true,
     NoFlash = false, NoBurn = false, NoVignette = false, NoScope = true, NoReticle = true, NoHitmarkerGui = true, NoCrosshairGui = false,
     -- 3d models
     MdlOn = true, MdlColor = "#9A5CFF", MdlAccent = "#E9DCFF", MdlRainbow = false, MdlSpeed = 1,
@@ -4159,7 +4159,7 @@ local DEF = {
     Enabled = true,
     Gap = 6,
     Hex = "#9A5CFF",
-    HideCursor = true,
+    HideMouse = false,
     ImageId = "",
     ImageSize = 32,
     ImageTransparency = 0,
@@ -4291,7 +4291,7 @@ end
 local freed, lastBehavior = false, nil
 late.mouse = function()
     if dead then return end
-    setCursor(menuOpen and "show" or (CFG.Enabled and CFG.HideCursor and "hide") or nil)
+    setCursor(menuOpen and "show" or (CFG.Enabled and CFG.HideMouse and "hide") or nil)
     if menuOpen then
         if not freed then freed, lastBehavior = true, UserInputService.MouseBehavior end
         UserInputService.MouseBehavior = Enum.MouseBehavior.Default
@@ -4433,6 +4433,14 @@ end)()
 --------------------------------------------------------------------- menu
 local Window = UI:CreateWindow({ Title = "XploiLevi InVaded", Subtitle = "", Author = "rsg_hub", Scale = S.MenuScale, OnVisible = function(v) menuOpen = v end })
 Window:SetKey(S.MenuKey)
+keep(UserInputService.InputBegan:Connect(function(i, gp)
+    if dead or gp or Window.Capture then return end
+    if i.UserInputType == Enum.UserInputType.Keyboard and S.TpKey ~= "" and i.KeyCode.Name == S.TpKey then
+        S.TpOn = not S.TpOn
+        dirty = true
+        if controls.TpOn then pcall(function() controls.TpOn:Set(S.TpOn, true) end) end
+    end
+end))
 local tab
 local function newTab(title) tab = Window:Tab({ Title = title }); return tab end
 local function section(title) tab:Section({ Title = title }) end
@@ -5193,7 +5201,7 @@ Bridge = (function()
             saved["Ragebot.Enabled"] = nil
             pcall(function() store:Set({"Ragebot", "Enabled"}, false) end)
             saved["Ragebot.Crosshair.Enabled"] = nil
-            pcall(function() store:Set({"Ragebot", "Crosshair", "Enabled"}, false) end)
+            pcall(function() store:Set({"Ragebot", "Crosshair", "Enabled"}, true) end)
             local ok, err = pcall(buildAll)
             if not Window:Touched() then pcall(function() Window:Home() end) end
             if not ok then
@@ -5237,6 +5245,7 @@ slider("StretchX", "X Scale", nil, 0.3, 1.5, 0.01, "Stretched Resolution")
 slider("StretchY", "Y Scale", nil, 0.3, 1.5, 0.01, "Stretched Resolution")
 section("Third Person")
 toggle("TpOn", "Third Person", "Moves the camera behind and beside you from a free offset, with your character shown")
+bind("Keybind", "TpKey", { Title = "Third Person Key", Desc = "Click, then press the key that switches third person on and off", Parent = "Third Person", Value = S.TpKey })
 toggle("TpNoLobby", "Off In Lobby", "Uses the normal camera in the Rivals lobby. Third person comes back in matches and in the shooting range.", "Third Person")
 slider("TpX", "X Offset", nil, -15, 15, 0.1, "Third Person")
 slider("TpY", "Y Offset", nil, -10, 15, 0.1, "Third Person")
@@ -5462,7 +5471,7 @@ section("Position")
 dropdown("Position", "Follow", "Center keeps it in the middle of the screen, Mouse follows the cursor", { "Center", "Mouse" })
 slider("OffsetX", "Offset X", "Pixels right (negative is left)", -200, 200, 1)
 slider("OffsetY", "Offset Y", "Pixels down (negative is up)", -200, 200, 1)
-toggle("HideCursor", "Hide Mouse Cursor", "Hides the Roblox cursor while the script runs")
+toggle("HideMouse", "Hide Mouse Cursor", "Hides the Roblox cursor while the script runs")
 
 newTab("Motion")
 section("Rotation")

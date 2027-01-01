@@ -160,7 +160,7 @@ local function startPhone()
 	local videos = {{path = DIR .. "/v_%03d.jpg", sound = DIR .. "/sound.mp3", count = 702, fps = 60, fit = Enum.ScaleType.Crop}}
 	if isfile("PhoneFeed/feed.txt") then
 		for folder, count, fps in readfile("PhoneFeed/feed.txt"):gmatch("(%S+) (%d+) (%d+)") do
-			if isfile("PhoneFeed/" .. folder .. "/f_0001.jpg") and isfile("PhoneFeed/" .. folder .. "/sound.mp3") then videos[#videos + 1] = {path = "PhoneFeed/" .. folder .. "/f_%04d.jpg", sound = "PhoneFeed/" .. folder .. "/sound.mp3", count = tonumber(count), fps = tonumber(fps), fit = Enum.ScaleType.Fit} end
+			if isfile("PhoneFeed/" .. folder .. "/f_0001.jpg") and isfile(("PhoneFeed/%s/f_%04d.jpg"):format(folder, count)) and isfile("PhoneFeed/" .. folder .. "/sound.mp3") then videos[#videos + 1] = {path = "PhoneFeed/" .. folder .. "/f_%04d.jpg", sound = "PhoneFeed/" .. folder .. "/sound.mp3", count = tonumber(count), fps = tonumber(fps), fit = Enum.ScaleType.Fit} end
 		end
 	end
 	local function frame(v, i)  -- looked up when needed, so a long feed starts just as fast

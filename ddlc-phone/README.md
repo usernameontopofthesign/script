@@ -12,7 +12,8 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/usernameontopofthesig
 - Puts your held tool away and takes it back out when the phone closes
 - In RIVALS it uses the game's own hotbar and hands
 - Client-side: only you see and hear it
-- The first run downloads about 21 MB (from the `ddlc-wrap` folder of this repo)
+- Comes with 22 videos to scroll through. The phone works after the first 21 MB, and the other 21 videos (about 210 MB, from the `feed` folder) load while you play. Later runs use the saved files
+- To skip the extra videos, run `getgenv().DDLC_PHONE_NO_FEED = true` before the script
 - Needs `getcustomasset` and file functions. Tested in ScriptBlox
 - Script executors break Roblox's rules and can get your account banned. Use at your own risk
 
@@ -22,6 +23,6 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/usernameontopofthesig
 2. Make a folder called `PhoneFeed` in your executor's `workspace` folder and put [add-video.bat](add-video.bat) in it
 3. Drag your videos onto `add-video.bat`, then run the phone script again
 
-The videos stay on your PC and only you see them. Short clips work best: about 1 MB per second. To remove one, delete its line in `PhoneFeed/feed.txt`. This repo does not include or share any of those videos.
+The videos stay on your PC and only you see them. Short clips work best: about 1 MB per second. To remove one, delete its line in `PhoneFeed/feed.txt`.
 
-Video edit by REI. Doki Doki Literature Club by Team Salvato. Fan-made, not affiliated with either.
+Doki Doki video edit by REI. Doki Doki Literature Club by Team Salvato. The clips in `feed` belong to their original creators. Fan-made, not affiliated with any of them. If one is yours and you want it removed, open an issue.

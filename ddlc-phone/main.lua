@@ -3,7 +3,8 @@
 	A phone in your hand that plays a Doki Doki Literature Club video with sound.
 	P = take it out / put it away, V = inspect it, Up / Down or mouse wheel = change video.
 	Add your own videos: see the README next to this file. Client-side: only you see and hear it.
-	The first run downloads about 21 MB.
+	The first run downloads about 21 MB, then 21 more videos (about 210 MB) load while you play.
+	To skip those, run this first: getgenv().DDLC_PHONE_NO_FEED = true
 	Video edit by REI. Doki Doki Literature Club by Team Salvato. Fan-made, not affiliated.
 ]]
 if not game:IsLoaded() then game.Loaded:Wait() end
@@ -11,6 +12,32 @@ if not game:IsLoaded() then game.Loaded:Wait() end
 local BASE = "https://raw.githubusercontent.com/usernameontopofthesign/script/main/ddlc-wrap/"
 local DIR = "DDLCWrap_v1"
 local PACKS = {{"phone1.bin", 5991676}, {"phone2.bin", 5997027}, {"phone3.bin", 5982390}, {"phone4.bin", 2854679}}
+-- the other videos: name, frames (30 fps), size of each pack. Made from ddlc-phone/feed in the repo
+local FEED_BASE = "https://raw.githubusercontent.com/usernameontopofthesign/script/main/ddlc-phone/feed/"
+local FEED_DIR = "DDLCPhoneFeed_v1"
+local FEED = {
+	{"clip01", 690, {5903007, 1685011}},
+	{"clip02", 1869, {5892056, 5890015, 5890937, 5898394, 5901302, 1489107}},
+	{"clip03", 365, {3696097}},
+	{"clip04", 624, {5892891, 2929242}},
+	{"clip05", 450, {5887707, 2633749}},
+	{"clip06", 715, {5900990, 5889340, 2016569}},
+	{"clip07", 300, {5892160, 2080980}},
+	{"clip08", 447, {5903050, 124874}},
+	{"clip09", 267, {4644126}},
+	{"clip10", 669, {5894844, 4595141}},
+	{"clip11", 232, {3369160}},
+	{"clip12", 252, {5104068}},
+	{"clip13", 734, {5885909, 5900688, 5030594}},
+	{"clip14", 230, {3315022}},
+	{"clip15", 246, {3861109}},
+	{"clip16", 208, {5902130, 765081}},
+	{"clip17", 450, {5903573, 4227039}},
+	{"clip18", 428, {5899234, 2519277}},
+	{"clip19", 309, {3531765}},
+	{"clip20", 502, {5896072, 1600777}},
+	{"clip21", 1610, {5894561, 5881391, 5892511, 5903856, 5896634, 5903880, 1723606}},
+}
 
 ---------------------------------------------------------------- status text
 local player = game:GetService("Players").LocalPlayer
@@ -71,18 +98,20 @@ local function download(url)
 	return ok and body or nil
 end
 -- a pack is finished when its list exists and every file on it is there
-local function installed(name)
-	local list = ("%s/%s.txt"):format(DIR, name)
+local function installed(name, dir)
+	dir = dir or DIR
+	local list = ("%s/%s.txt"):format(dir, name)
 	if not isfile(list) then return false end
 	for file in readfile(list):gmatch("[^\n]+") do
-		if not isfile(DIR .. "/" .. file) then return false end
+		if not isfile(dir .. "/" .. file) then return false end
 	end
 	return true
 end
-local function install(pack)
+local function install(pack, base, dir, batch)
 	local name, size = pack[1], pack[2]
+	base, dir, batch = base or BASE, dir or DIR, batch or 25
 	for try = 1, 4 do
-		local data = download(BASE .. name)
+		local data = download(base .. name)
 		if data and #data == size and data:sub(1, 4) == "DWP1" then
 			local count, at = string.unpack("<I4", data, 5)
 			local files = {}
@@ -93,12 +122,12 @@ local function install(pack)
 			end
 			local names = {}
 			for n, f in ipairs(files) do
-				writefile(DIR .. "/" .. f[1], data:sub(at, at + f[2] - 1))
+				writefile(dir .. "/" .. f[1], data:sub(at, at + f[2] - 1))
 				at = at + f[2]
 				names[n] = f[1]
-				if n % 25 == 0 then task.wait() end
+				if n % batch == 0 then task.wait() end
 			end
-			writefile(("%s/%s.txt"):format(DIR, name), table.concat(names, "\n"))
+			writefile(("%s/%s.txt"):format(dir, name), table.concat(names, "\n"))
 			return true
 		end
 		task.wait(try)
@@ -116,6 +145,23 @@ local function installAll(prefix)
 			end
 		end
 	end
+	return true
+end
+
+-- gets one feed video, unless it is already there. done.txt is written last, so a half finished one is picked up again
+local function installVideo(v, alive)
+	local name, count, sizes = v[1], v[2], v[3]
+	local dir = FEED_DIR .. "/" .. name
+	if isfile(dir .. "/done.txt") and isfile(dir .. "/sound.mp3") and isfile(("%s/f_%04d.jpg"):format(dir, count)) then return true end
+	for _, folder in ipairs({FEED_DIR, dir}) do
+		if not isfolder(folder) then makefolder(folder) end
+	end
+	for n, size in ipairs(sizes) do
+		if not alive() then return false end
+		local pack = ("%s_%d.bin"):format(name, n)
+		if not installed(pack, dir) and not install({pack, size}, FEED_BASE, dir, 4) then return false end
+	end
+	writefile(dir .. "/done.txt", tostring(count))
 	return true
 end
 
@@ -158,9 +204,10 @@ local function startPhone()
 	-- video 1 comes with the script. More can sit in the PhoneFeed folder, listed in feed.txt as: folder frames fps
 	local SS = game:GetService("SoundService")
 	local videos = {{path = DIR .. "/v_%03d.jpg", sound = DIR .. "/sound.mp3", count = 702, fps = 60, fit = Enum.ScaleType.Crop}}
+	local own = {}
 	if isfile("PhoneFeed/feed.txt") then
 		for folder, count, fps in readfile("PhoneFeed/feed.txt"):gmatch("(%S+) (%d+) (%d+)") do
-			if isfile("PhoneFeed/" .. folder .. "/f_0001.jpg") and isfile(("PhoneFeed/%s/f_%04d.jpg"):format(folder, count)) and isfile("PhoneFeed/" .. folder .. "/sound.mp3") then videos[#videos + 1] = {path = "PhoneFeed/" .. folder .. "/f_%04d.jpg", sound = "PhoneFeed/" .. folder .. "/sound.mp3", count = tonumber(count), fps = tonumber(fps), fit = Enum.ScaleType.Fit} end
+			if isfile("PhoneFeed/" .. folder .. "/f_0001.jpg") and isfile(("PhoneFeed/%s/f_%04d.jpg"):format(folder, count)) and isfile("PhoneFeed/" .. folder .. "/sound.mp3") then own[folder .. " " .. count] = true videos[#videos + 1] = {path = "PhoneFeed/" .. folder .. "/f_%04d.jpg", sound = "PhoneFeed/" .. folder .. "/sound.mp3", count = tonumber(count), fps = tonumber(fps), fit = Enum.ScaleType.Fit} end
 		end
 	end
 	local function frame(v, i)  -- looked up when needed, so a long feed starts just as fast
@@ -428,12 +475,10 @@ local function startPhone()
 		if hud and UIS.TouchEnabled then
 			local look = new("TextButton", {Name = "Look", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 0, 0, -8), Size = UDim2.fromOffset(72, 30), BackgroundColor3 = Color3.fromRGB(20, 20, 24), TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamMedium, TextSize = 14, Text = "Inspect"}, slot)
 			look.Activated:Connect(function() startInspect() end)
-			if #videos > 1 then
-				local nextButton = look:Clone()
-				nextButton.Name, nextButton.Text, nextButton.Position = "Next", "Next", UDim2.new(1, 0, 0, -44)
-				nextButton.Parent = slot
-				nextButton.Activated:Connect(function() scroll(1) end)
-			end
+			local nextButton = look:Clone()
+			nextButton.Name, nextButton.Text, nextButton.Position = "Next", "Next", UDim2.new(1, 0, 0, -44)
+			nextButton.Parent = slot
+			nextButton.Activated:Connect(function() scroll(1) end)
 		end
 		slot.Parent = bar
 	end
@@ -708,6 +753,34 @@ local function startPhone()
 		}) do pcall(f) end
 		for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
 		for _, x in ipairs(trash) do pcall(function() x:Destroy() end) end
+	end
+
+	---------------------------------------------------------------- more videos
+	-- loads the rest of the feed while the phone already works. Each video joins the feed as soon as it is complete
+	if not env.DDLC_PHONE_NO_FEED then
+		local function alive() return not dead and env.REI_PHONE_TOKEN == token end
+		local todo = {}
+		for _, v in ipairs(FEED) do
+			if not own[v[1] .. " " .. v[2]] then table.insert(todo, random:NextInteger(1, #todo + 1), v) end
+		end
+		task.spawn(function()
+			local failed = 0
+			for _, v in ipairs(todo) do
+				local ok, done = pcall(installVideo, v, alive)
+				if not alive() then return end
+				if ok and done then
+					failed = 0
+					-- somewhere after the video that is playing, so nothing jumps
+					table.insert(videos, random:NextInteger(current + 1, #videos + 1), {path = FEED_DIR .. "/" .. v[1] .. "/f_%04d.jpg", sound = FEED_DIR .. "/" .. v[1] .. "/sound.mp3", count = v[2], fps = 30, fit = Enum.ScaleType.Fit})
+					preloadEdges()
+				else
+					failed = failed + 1
+					warn("[DDLC Phone] Could not load " .. v[1] .. (ok and "" or ": " .. tostring(done)))
+					if failed == 3 then return warn("[DDLC Phone] Stopped loading videos. Run the script again to continue") end
+				end
+				task.wait()
+			end
+		end)
 	end
 	return true
 end

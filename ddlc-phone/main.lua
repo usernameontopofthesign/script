@@ -174,6 +174,16 @@ local function startPhone()
 		end
 		return v.player
 	end
+	local ddlc = videos[1]
+	-- random order: every video once, then shuffled again
+	local random = Random.new()
+	local function shuffle(from)
+		for n = #videos, from + 1, -1 do
+			local k = random:NextInteger(from, n)
+			videos[n], videos[k] = videos[k], videos[n]
+		end
+	end
+	shuffle(1)
 	local current = 1
 	local video = videos[1]
 	local sound = getSound(video)
@@ -399,7 +409,7 @@ local function startPhone()
 		local body = new("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.48), Size = UDim2.fromScale(0.42, 0.76), Rotation = 12, BackgroundColor3 = dark, BorderSizePixel = 0, ZIndex = 2}, slot)
 		new("UICorner", {CornerRadius = UDim.new(0.16, 0)}, body)
 		new("UIStroke", {Color = Color3.fromRGB(95, 95, 105), Thickness = 1.5}, body)
-		local pic = new("ImageLabel", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.86, 0.92), BackgroundTransparency = 1, Image = frame(videos[1], 200), ScaleType = Enum.ScaleType.Crop, ZIndex = 3}, body)
+		local pic = new("ImageLabel", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.86, 0.92), BackgroundTransparency = 1, Image = frame(ddlc, 200), ScaleType = Enum.ScaleType.Crop, ZIndex = 3}, body)
 		new("UICorner", {CornerRadius = UDim.new(0.12, 0)}, pic)
 		local key = new("TextLabel", {Position = UDim2.fromScale(0.72, 0.68), Size = UDim2.fromScale(0.24, 0.26), BackgroundTransparency = 1, Text = KEY.Name, TextScaled = true, Font = Enum.Font.GothamBold, TextColor3 = Color3.new(1, 1, 1), ZIndex = 4}, slot)
 		new("UIStroke", {Thickness = 1.5}, key)
@@ -499,6 +509,7 @@ local function startPhone()
 		sound:Stop()
 		current = neighbour(step)
 		video = videos[current]
+		if step == 1 and current == 1 then shuffle(2) end  -- seen them all: new order for the next round
 		sound = getSound(video)
 		sound.TimePosition = 0
 		sound:Play()

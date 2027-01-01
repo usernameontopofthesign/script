@@ -7,6 +7,7 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/usernameontopofthesig
 - **P**: take out or put away a phone that plays a 60 FPS Doki Doki Literature Club video with sound
 - **V**: inspect it and see the case
 - **Up / Down** or the **mouse wheel**: change video (in RIVALS only the arrows, the wheel still switches weapons)
+- Videos play in a random order, each one once before any repeats
 - Touch devices get buttons
 - Puts your held tool away and takes it back out when the phone closes
 - In RIVALS it uses the game's own hotbar and hands

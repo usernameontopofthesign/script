@@ -1,7 +1,8 @@
 --[[
 	DDLC Phone (universal)
 	A phone in your hand that plays a Doki Doki Literature Club video with sound.
-	P = take it out / put it away, V = inspect it. Client-side: only you see and hear it.
+	P = take it out / put it away, V = inspect it, Up / Down or mouse wheel = change video.
+	Add your own videos: see the README next to this file. Client-side: only you see and hear it.
 	The first run downloads about 21 MB.
 	Video edit by REI. Doki Doki Literature Club by Team Salvato. Fan-made, not affiliated.
 ]]
@@ -123,7 +124,6 @@ local function startPhone()
 	local KEY = Enum.KeyCode.P
 	local INSPECT_KEY = Enum.KeyCode.V
 	local VOLUME = 0.6
-	local FRAMES, FPS = 702, 60
 	local RIVALS = game.GameId == 6035872082  -- RIVALS has its own hands and hotbar, so the phone uses those there
 	local PHONE_POS = Vector3.new(0.62, -0.22, -1.45)  -- right, up, forward from your eyes
 
@@ -155,23 +155,57 @@ local function startPhone()
 	end
 
 	---------------------------------------------------------------- video + sound
-	local frames = {}
-	for i = 1, FRAMES do frames[i] = getcustomasset(("%s/v_%03d.jpg"):format(DIR, i)) end
-	local sound = keep(new("Sound", {Name = "ReiPhoneSound", SoundId = getcustomasset(DIR .. "/sound.mp3"), Volume = VOLUME, Looped = true}, game:GetService("SoundService")))
-
-	-- keeps the next frames in memory so nothing shows up late
-	local AHEAD = 60
-	local preGui = keep(new("ScreenGui", {Name = "ReiPhonePreload", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = -1000}, gui))
-	local ring = {}
-	for k = 0, AHEAD - 1 do
-		ring[k] = new("ImageLabel", {Size = UDim2.fromOffset(2, 2), BackgroundTransparency = 1, BorderSizePixel = 0, ImageTransparency = 0.98}, preGui)
+	-- video 1 comes with the script. More can sit in the PhoneFeed folder, listed in feed.txt as: folder frames fps
+	local SS = game:GetService("SoundService")
+	local videos = {{path = DIR .. "/v_%03d.jpg", sound = DIR .. "/sound.mp3", count = 702, fps = 60, fit = Enum.ScaleType.Crop}}
+	if isfile("PhoneFeed/feed.txt") then
+		for folder, count, fps in readfile("PhoneFeed/feed.txt"):gmatch("(%S+) (%d+) (%d+)") do
+			if isfile("PhoneFeed/" .. folder .. "/f_0001.jpg") and isfile("PhoneFeed/" .. folder .. "/sound.mp3") then videos[#videos + 1] = {path = "PhoneFeed/" .. folder .. "/f_%04d.jpg", sound = "PhoneFeed/" .. folder .. "/sound.mp3", count = tonumber(count), fps = tonumber(fps), fit = Enum.ScaleType.Fit} end
+		end
 	end
+	local function frame(v, i)  -- looked up when needed, so a long feed starts just as fast
+		v.ids = v.ids or {}
+		if not v.ids[i] then v.ids[i] = getcustomasset(v.path:format(i)) end
+		return v.ids[i]
+	end
+	local function getSound(v)
+		if not v.player then
+			v.player = keep(new("Sound", {Name = "ReiPhoneSound", SoundId = getcustomasset(v.sound), Volume = VOLUME, Looped = true}, SS))
+		end
+		return v.player
+	end
+	local current = 1
+	local video = videos[1]
+	local sound = getSound(video)
+	local function neighbour(step) return (current - 1 + step) % #videos + 1 end
+
+	-- keeps the next second in memory, plus the start of the videos above and below
+	local AHEAD, EDGE = 60, 20
+	local preGui = keep(new("ScreenGui", {Name = "ReiPhonePreload", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = -1000}, gui))
+	local function holder()
+		return new("ImageLabel", {Size = UDim2.fromOffset(2, 2), BackgroundTransparency = 1, BorderSizePixel = 0, ImageTransparency = 0.98}, preGui)
+	end
+	local ring, edge = {}, {}
+	for k = 0, AHEAD - 1 do ring[k] = holder() end
 	local function preload(i)
 		for n = i, i + AHEAD - 1 do
-			local id, im = frames[(n - 1) % FRAMES + 1], ring[n % AHEAD]
+			local id, im = frame(video, (n - 1) % video.count + 1), ring[n % AHEAD]
 			if im.Image ~= id then im.Image = id end
 		end
 	end
+	local function preloadEdges()
+		if #videos < 2 then return end
+		for side, step in ipairs({1, -1}) do
+			local v = videos[neighbour(step)]
+			getSound(v)
+			for i = 1, math.min(EDGE, v.count) do
+				local k = side * 100 + i
+				edge[k] = edge[k] or holder()
+				edge[k].Image = frame(v, i)
+			end
+		end
+	end
+	preloadEdges()
 
 	---------------------------------------------------------------- phone model
 	local W, H, T, R = 0.70, 1.30, 0.07, 0.09
@@ -257,9 +291,17 @@ local function startPhone()
 	local glass = piece("Part", Vector3.new(W, H, 0.01), CFrame.new(0, 0, T / 2 + 0.002), dark)
 	glass.Transparency = 1
 	local surface = keep(new("SurfaceGui", {Name = "ReiPhoneScreen", Adornee = glass, Face = Enum.NormalId.Back, SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud, PixelsPerStud = 800, LightInfluence = 0, ResetOnSpawn = false, Enabled = false}, gui))
-	local screen = new("ImageLabel", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -36, 1, -36), BackgroundColor3 = Color3.new(), BorderSizePixel = 0, ScaleType = Enum.ScaleType.Crop, Image = frames[1]}, surface)
+	local screen = new("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -36, 1, -36), BackgroundColor3 = Color3.new(), BorderSizePixel = 0, ClipsDescendants = true}, surface)
+	local function card()
+		local c = new("ImageLabel", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(), BorderSizePixel = 0, ScaleType = video.fit}, screen)
+		new("UICorner", {CornerRadius = UDim.new(0, 54)}, c)
+		return c
+	end
+	local picture, leaving = card(), card()
+	picture.Image = frame(video, 1)
+	leaving.Visible = false
 	new("UICorner", {CornerRadius = UDim.new(0, 54)}, screen)
-	local cam = new("Frame", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 16), Size = UDim2.fromOffset(110, 30), BackgroundColor3 = Color3.new(), BorderSizePixel = 0}, screen)
+	local cam = new("Frame", {AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 16), Size = UDim2.fromOffset(110, 30), BackgroundColor3 = Color3.new(), BorderSizePixel = 0, ZIndex = 5}, screen)
 	new("UICorner", {CornerRadius = UDim.new(1, 0)}, cam)
 
 	---------------------------------------------------------------- viewmodel
@@ -357,7 +399,7 @@ local function startPhone()
 		local body = new("Frame", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.48), Size = UDim2.fromScale(0.42, 0.76), Rotation = 12, BackgroundColor3 = dark, BorderSizePixel = 0, ZIndex = 2}, slot)
 		new("UICorner", {CornerRadius = UDim.new(0.16, 0)}, body)
 		new("UIStroke", {Color = Color3.fromRGB(95, 95, 105), Thickness = 1.5}, body)
-		local pic = new("ImageLabel", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.86, 0.92), BackgroundTransparency = 1, Image = frames[200], ScaleType = Enum.ScaleType.Crop, ZIndex = 3}, body)
+		local pic = new("ImageLabel", {AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.86, 0.92), BackgroundTransparency = 1, Image = frame(videos[1], 200), ScaleType = Enum.ScaleType.Crop, ZIndex = 3}, body)
 		new("UICorner", {CornerRadius = UDim.new(0.12, 0)}, pic)
 		local key = new("TextLabel", {Position = UDim2.fromScale(0.72, 0.68), Size = UDim2.fromScale(0.24, 0.26), BackgroundTransparency = 1, Text = KEY.Name, TextScaled = true, Font = Enum.Font.GothamBold, TextColor3 = Color3.new(1, 1, 1), ZIndex = 4}, slot)
 		new("UIStroke", {Thickness = 1.5}, key)
@@ -366,6 +408,12 @@ local function startPhone()
 		if hud and UIS.TouchEnabled then
 			local look = new("TextButton", {Name = "Look", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 0, 0, -8), Size = UDim2.fromOffset(72, 30), BackgroundColor3 = Color3.fromRGB(20, 20, 24), TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamMedium, TextSize = 14, Text = "Inspect"}, slot)
 			look.Activated:Connect(function() startInspect() end)
+			if #videos > 1 then
+				local nextButton = look:Clone()
+				nextButton.Name, nextButton.Text, nextButton.Position = "Next", "Next", UDim2.new(1, 0, 0, -44)
+				nextButton.Parent = slot
+				nextButton.Activated:Connect(function() scroll(1) end)
+			end
 		end
 		slot.Parent = bar
 	end
@@ -444,6 +492,21 @@ local function startPhone()
 		end
 	end
 	local startInspect
+	local clock, slide, slideDir = 0, 1, 1
+	local function scroll(step)
+		if not open or #videos < 2 or slide < 0.6 then return end
+		leaving.Image, leaving.ScaleType, leaving.Visible = picture.Image, picture.ScaleType, true
+		sound:Stop()
+		current = neighbour(step)
+		video = videos[current]
+		sound = getSound(video)
+		sound.TimePosition = 0
+		sound:Play()
+		clock, slide, slideDir = 0, 0, step
+		picture.ScaleType = video.fit
+		picture.Image = frame(video, 1)
+		preloadEdges()
+	end
 	local function setOpen(state)
 		if dead or env.REI_PHONE_TOKEN ~= token or open == state then return end
 		if state and RIVALS and not viewmodel() then return end
@@ -463,9 +526,19 @@ local function startPhone()
 			-- the weapon can't shoot or aim while the phone is out
 			-- V inspects the phone. In RIVALS the hidden weapon also can't shoot, aim or reload
 			CAS:BindActionAtPriority("ReiPhoneBlock", function(_, inputState, input)
-				if input.KeyCode == INSPECT_KEY and inputState == Enum.UserInputState.Begin then startInspect() end
+				if input.UserInputType == Enum.UserInputType.MouseWheel then
+					scroll(input.Position.Z > 0 and -1 or 1)
+				elseif inputState == Enum.UserInputState.Begin then
+					if input.KeyCode == INSPECT_KEY then
+						startInspect()
+					elseif input.KeyCode == Enum.KeyCode.Down then
+						scroll(1)
+					elseif input.KeyCode == Enum.KeyCode.Up then
+						scroll(-1)
+					end
+				end
 				return Enum.ContextActionResult.Sink
-			end, false, 100000, INSPECT_KEY, table.unpack(RIVALS and {Enum.UserInputType.MouseButton1, Enum.UserInputType.MouseButton2, Enum.KeyCode.R} or {}))
+			end, false, 100000, INSPECT_KEY, Enum.KeyCode.Up, Enum.KeyCode.Down, table.unpack(RIVALS and {Enum.UserInputType.MouseButton1, Enum.UserInputType.MouseButton2, Enum.KeyCode.R} or {Enum.UserInputType.MouseWheel}))
 		else
 			sound:Stop()
 			CAS:UnbindAction("ReiPhoneBlock")
@@ -526,7 +599,7 @@ local function startPhone()
 	end)
 
 	---------------------------------------------------------------- loop
-	local lastScan, bob, clock = 0, 0, 0
+	local lastScan, bob = 0, 0
 	RunService:BindToRenderStep("ReiPhone", Enum.RenderPriority.Last.Value + 10, function(dt)
 		if dead or env.REI_PHONE_TOKEN ~= token then return end
 		local now = os.clock()
@@ -557,10 +630,17 @@ local function startPhone()
 		-- the sound position only updates in steps, so run a smooth clock and correct it when it drifts
 		clock = clock + dt
 		if math.abs(clock - sound.TimePosition) > 0.07 then clock = sound.TimePosition end
-		local i = open and math.clamp(math.floor(clock * FPS) + 1, 1, FRAMES) or nil
-		if i then
-			screen.Image = frames[i]
+		if open then
+			local i = math.clamp(math.floor(clock * video.fps) + 1, 1, video.count)
+			picture.Image = frame(video, i)
 			preload(i)
+		end
+		if slide < 1 then
+			slide = math.min(slide + dt / 0.28, 1)
+			local e = 1 - (1 - slide) ^ 3
+			picture.Position = UDim2.fromScale(0, (1 - e) * slideDir)
+			leaving.Position = UDim2.fromScale(0, -e * slideDir)
+			if slide == 1 then leaving.Visible = false end
 		end
 		bob = bob + dt
 		local ease = 1 - (1 - shown) ^ 3
@@ -616,4 +696,4 @@ if not installAll("phone") then return stop("Download failed, check your interne
 status("DDLC Phone: starting...")
 local ok, result = pcall(startPhone)
 if not ok then return stop("The phone could not start: " .. tostring(result)) end
-status("DDLC Phone ready!  P = phone,  V = inspect it", 6)
+status("DDLC Phone ready!  P = phone,  V = inspect,  Up / Down = change video", 6)

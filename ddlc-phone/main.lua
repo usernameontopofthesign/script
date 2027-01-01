@@ -326,7 +326,7 @@ local function startPhone()
 		return vm and vm.Name:match("^.- %- (.-) %- ")
 	end
 
-	local hidden = {}
+	local hidden, glassParts, outlines = {}, {}, {}
 	local function hideWeapon()
 		local vm = viewmodel()
 		if not vm then return end
@@ -334,12 +334,22 @@ local function startPhone()
 			if d:IsA("BasePart") or d:IsA("Decal") then
 				hidden[d] = true
 				d.LocalTransparencyModifier = 1
+				-- hidden glass still cuts a hole in the phone screen
+				if d:IsA("BasePart") and d.Material == Enum.Material.Glass then
+					glassParts[d] = true
+					d.Material = Enum.Material.SmoothPlastic
+				end
+			elseif d:IsA("Highlight") and d.Enabled then
+				outlines[d] = true
+				d.Enabled = false
 			end
 		end
 	end
 	local function showWeapon()
 		for d in pairs(hidden) do pcall(function() d.LocalTransparencyModifier = 0 end) end
-		hidden = {}
+		for d in pairs(glassParts) do pcall(function() d.Material = Enum.Material.Glass end) end
+		for d in pairs(outlines) do pcall(function() d.Enabled = true end) end
+		hidden, glassParts, outlines = {}, {}, {}
 	end
 
 	local arm, armFlip
